@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from 'react'
 import type { Design, Format, Topper } from '../types'
 import { CakeScene, SceneFrame } from './CakeScene'
 import { downloadBlob, renderScenePng, shareFile } from '../lib/media'
+import { InlineError } from './StatusPage'
+import { AppError, toAppError } from '../lib/errors'
 import { IconBook, IconClose, IconDownload, IconLink, IconShare } from './Icons'
 
 export function ShareSheet({
@@ -20,7 +22,7 @@ export function ShareSheet({
   const [pub, setPub] = useState<null | { done: number; total: number }>(null)
   const [format, setFormat] = useState<Format>('post')
   const [blob, setBlob] = useState<Blob | null>(null)
-  const [err, setErr] = useState('')
+  const [err, setErr] = useState<AppError | null>(null)
   const [note, setNote] = useState('')
   const hidden = useRef<HTMLDivElement>(null)
   const name = `year-cake-${format}.png`
@@ -34,7 +36,7 @@ export function ShareSheet({
   useEffect(() => {
     let live = true
     setBlob(null)
-    setErr('')
+    setErr(null)
     const t = setTimeout(async () => {
       const node = hidden.current?.firstElementChild as HTMLElement | null
       if (!node) return
@@ -43,7 +45,7 @@ export function ShareSheet({
         const b = await renderScenePng(node, format)
         if (live) setBlob(b)
       } catch (e) {
-        if (live) setErr((e as Error).message)
+        if (live) setErr(toAppError(e, 'EXP-001'))
       }
     }, 150)
     return () => {
@@ -62,19 +64,18 @@ export function ShareSheet({
         setNote('Sharing isn’t available on this device, so the image was saved. Upload it to Instagram or Facebook from your gallery.')
       }
     } catch (e) {
-      console.error('SHR-001', e)
-      setErr('SHR-001: Sharing failed. Use “Save image” instead.')
+      setErr(toAppError(e, 'SHR-001'))
     }
   }
 
   const publish = async () => {
     if (!onPublish) return
-    setErr('')
+    setErr(null)
     setPub({ done: 0, total: toppers.length })
     try {
       setViewLink(await onPublish((done, total) => setPub({ done, total })))
     } catch (e) {
-      setErr((e as Error).message)
+      setErr(toAppError(e, 'PUB-001'))
     } finally {
       setPub(null)
     }
@@ -182,7 +183,7 @@ export function ShareSheet({
           On a phone, Share opens your share sheet — choose Instagram (Feed or Story) or Facebook. On a computer, save the image and upload it.
         </small>
         {note && <p className="alert ok" role="status">{note}</p>}
-        {err && <p className="alert error" role="alert">{err}</p>}
+        {err && <InlineError error={err} onRetry={err.code === 'PUB-001' ? publish : undefined} onDismiss={() => setErr(null)} />}
       </div>
       {/* Unscaled copy used only for rendering the PNG */}
       <div ref={hidden} className="offscreen" aria-hidden>

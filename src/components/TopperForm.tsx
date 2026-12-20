@@ -4,6 +4,8 @@ import { PALETTE, SHAPES, SHAPE_IDS, STICK_COLORS } from '../shapes/shapes'
 import { ColorRow } from './DesignPanel'
 import { resizeImage } from '../lib/media'
 import { IconImage } from './Icons'
+import { InlineError } from './StatusPage'
+import { toAppError, type AppError } from '../lib/errors'
 
 export interface TopperDraft {
   shape: ShapeId
@@ -28,27 +30,30 @@ export function draftFrom(t?: Topper): TopperDraft {
 }
 
 export function TopperForm({
-  initial, askName, busy, submitLabel, onSubmit, onCancel,
+  initial, askName, busy, error, onDismissError, submitLabel, onSubmit, onCancel,
 }: {
   initial: TopperDraft
   askName?: boolean
   busy?: boolean
+  /** a failure from saving this topper, shown next to the button that caused it */
+  error?: AppError | null
+  onDismissError?: () => void
   submitLabel: string
   onSubmit: (d: TopperDraft) => void
   onCancel: () => void
 }) {
   const [d, setD] = useState(initial)
-  const [err, setErr] = useState('')
+  const [err, setErr] = useState<AppError | null>(null)
   const set = (p: Partial<TopperDraft>) => setD((x) => ({ ...x, ...p }))
 
   const pick = async (f: File | undefined) => {
     if (!f) return
-    setErr('')
+    setErr(null)
     try {
       const r = await resizeImage(f)
       set({ image: r.dataUrl, photo: r.blob })
     } catch (e) {
-      setErr((e as Error).message)
+      setErr(toAppError(e, 'IMG-002'))
     }
   }
 
@@ -124,7 +129,11 @@ export function TopperForm({
       <ColorRow label="Card color" value={d.color} options={PALETTE} onChange={(c) => set({ color: c })} />
       <ColorRow label="Stick color" value={d.stick} options={STICK_COLORS} onChange={(c) => set({ stick: c })} />
 
-      {err && <p className="alert error" role="alert">{err}</p>}
+      {err ? (
+        <InlineError error={err} onDismiss={() => setErr(null)} />
+      ) : (
+        error && <InlineError error={error} onDismiss={onDismissError} />
+      )}
       <div className="row">
         <button className="btn primary" type="submit" disabled={empty || !!needName || busy}>
           {busy ? 'Saving…' : submitLabel}

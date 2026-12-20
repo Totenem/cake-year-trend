@@ -3,9 +3,11 @@ import { useNavigate } from 'react-router-dom'
 import { AppBar } from '../components/AppBar'
 import { CakeScene, SceneFrame } from '../components/CakeScene'
 import { DesignPanel } from '../components/DesignPanel'
+import { ErrorPage, InlineError } from '../components/StatusPage'
 import { DEFAULT_DESIGN } from '../shapes/shapes'
 import { createCake, groupEnabled } from '../lib/groupApi'
 import { savePin } from '../lib/storage'
+import { AppError, toAppError } from '../lib/errors'
 import type { Design } from '../types'
 
 export default function GroupNew() {
@@ -13,26 +15,19 @@ export default function GroupNew() {
   const [design, setDesign] = useState<Design>({ ...DEFAULT_DESIGN, title: 'Our 2026' })
   const [pin, setPin] = useState('')
   const [busy, setBusy] = useState(false)
-  const [err, setErr] = useState('')
+  const [err, setErr] = useState<AppError | null>(null)
 
-  if (!groupEnabled) {
-    return (
-      <>
-        <AppBar title="New group cake" />
-        <main className="page"><p className="alert error">GRP-001: Group cakes aren’t configured on this site yet.</p></main>
-      </>
-    )
-  }
+  if (!groupEnabled) return <ErrorPage error={new AppError('CFG-001')} />
 
   const go = async () => {
     setBusy(true)
-    setErr('')
+    setErr(null)
     try {
       const slug = await createCake(design.title.trim() || 'Our cake', design, pin)
       savePin(slug, pin)
       nav(`/g/${slug}?new=1`)
     } catch (e) {
-      setErr((e as Error).message)
+      setErr(toAppError(e, 'GRP-010'))
       setBusy(false)
     }
   }
@@ -62,7 +57,7 @@ export default function GroupNew() {
               <small className="muted">Lets you remove or move toppers later. There are no accounts, so it can’t be recovered — save it somewhere safe.</small>
             </label>
           </div>
-          {err && <p className="alert error" role="alert">{err}</p>}
+          {err && <InlineError error={err} onRetry={go} onDismiss={() => setErr(null)} />}
           <button className="btn primary big block" disabled={busy || pin.length < 4} onClick={go}>
             {busy ? 'Creating…' : 'Create group cake'}
           </button>

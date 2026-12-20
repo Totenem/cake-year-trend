@@ -37,6 +37,18 @@ docker build -t cake-year-trend \
 docker run -p 8080:8080 cake-year-trend
 ```
 
+## Hosting
+
+It is a single-page app, so the host must serve `index.html` for every path (otherwise `/v/<id>` and `/g/<id>` links
+404). This is already configured for Vercel (`vercel.json`), Netlify/Cloudflare Pages (`public/_redirects`), GitHub
+Pages (`404.html` is generated at build) and the Docker image (`nginx.conf`). Set `VITE_SUPABASE_URL` and
+`VITE_SUPABASE_ANON_KEY` in the host's environment settings, and optionally `VITE_PUBLIC_URL`.
+
+## Errors
+
+Every failure has a stable code (`GRP-033`, `NET-001`, …) shown to the user with plain-language guidance and written
+to the console with context. The catalog lives in `src/lib/errors.ts`.
+
 ## Routes
 
 | Path | What |

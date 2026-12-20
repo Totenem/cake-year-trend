@@ -1,52 +1,42 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { AppBar } from '../components/AppBar'
 import { Book } from '../components/Book'
 import { CakeScene, SceneFrame } from '../components/CakeScene'
+import { ErrorPage, StaleBanner } from '../components/StatusPage'
 import { IconBook, IconLink, IconShare } from '../components/Icons'
 import { SHAPES } from '../shapes/shapes'
-import { getCake, groupEnabled, subscribeCake, type GroupCake } from '../lib/groupApi'
+import { publicOrigin } from '../lib/groupApi'
+import { useCake } from '../lib/useCake'
 
 /** Public, read-only page: tap a card to read it in the book. */
 export default function ViewCake() {
-  const { slug = '' } = useParams()
-  const [cake, setCake] = useState<GroupCake | null>(null)
-  const [state, setState] = useState<'loading' | 'ready' | 'missing' | 'error'>('loading')
-  const [err, setErr] = useState('')
+  const { slug: raw } = useParams()
+  const { slug, state, reload } = useCake(raw)
   const [open, setOpen] = useState<{ index: number | null } | null>(null)
   const [note, setNote] = useState('')
-  const link = `${location.origin}/v/${slug}`
-  const first = useRef(true)
+  const link = `${publicOrigin()}/v/${slug ?? ''}`
 
-  const load = useCallback(async () => {
-    try {
-      const c = await getCake(slug)
-      if (!c) return setState('missing')
-      setCake(c)
-      setState('ready')
-    } catch (e) {
-      setErr((e as Error).message)
-      setState((s) => (s === 'ready' ? s : 'error'))
-    }
-  }, [slug])
+  if (state.status === 'loading') {
+    return (
+      <>
+        <AppBar />
+        <main className="workspace" aria-busy="true" aria-label="Loading cake">
+          <aside className="ws-preview"><div className="skeleton" style={{ aspectRatio: '360 / 450' }} /></aside>
+          <section className="ws-controls"><div className="skeleton" style={{ height: 120 }} /></section>
+        </main>
+      </>
+    )
+  }
+  if (state.status === 'missing' || state.status === 'error') {
+    return <ErrorPage error={state.error} onRetry={reload} />
+  }
 
-  useEffect(() => {
-    if (!groupEnabled) return
-    load()
-    const sub = subscribeCake(slug, load)
-    const poll = setInterval(load, 30000)
-    return () => {
-      clearInterval(poll)
-      sub.close()
-    }
-  }, [slug, load])
-
-  useEffect(() => {
-    if (state === 'ready') first.current = false
-  }, [state])
+  const { cake, stale } = state
+  const n = cake.toppers.length
 
   const share = async () => {
-    const title = cake?.title || 'A year cake'
+    const title = cake.title || 'A year cake'
     try {
       if (navigator.share) await navigator.share({ title, text: `Read the achievements on “${title}”`, url: link })
       else {
@@ -54,30 +44,10 @@ export default function ViewCake() {
         setNote('Link copied.')
       }
     } catch (e) {
-      if ((e as Error).name !== 'AbortError') setNote(link)
+      if ((e as Error).name !== 'AbortError') setNote(`Couldn’t open sharing. Copy this link: ${link}`)
     }
   }
 
-  if (!groupEnabled) return <><AppBar /><main className="page"><p className="alert error">GRP-001: Shared cakes aren’t configured on this site yet.</p></main></>
-  if (state === 'loading') {
-    return (
-      <>
-        <AppBar />
-        <main className="workspace" aria-busy="true">
-          <aside className="ws-preview"><div className="skeleton" style={{ aspectRatio: '360 / 450' }} /></aside>
-          <section className="ws-controls"><div className="skeleton" style={{ height: 120 }} /></section>
-        </main>
-      </>
-    )
-  }
-  if (state === 'missing') {
-    return <><AppBar /><main className="page"><div className="empty"><h3>This cake doesn’t exist</h3><p className="muted">The link may be mistyped or the cake was removed.</p><Link className="btn primary" to="/">Go home</Link></div></main></>
-  }
-  if (state === 'error' || !cake) {
-    return <><AppBar /><main className="page"><p className="alert error" role="alert">{err}</p><button className="btn primary" onClick={load}>Retry</button></main></>
-  }
-
-  const n = cake.toppers.length
   return (
     <>
       <AppBar title={cake.title}>
@@ -100,9 +70,12 @@ export default function ViewCake() {
         </aside>
 
         <section className="ws-controls">
+          {stale && <StaleBanner error={stale} onRetry={reload} />}
           <div className="read-head">
             <h1 className="read-title">{cake.title}</h1>
-            <p className="muted">{n} achievement{n === 1 ? '' : 's'}. Open the book to flip through them one by one.</p>
+            <p className="muted">
+              {n === 0 ? 'No achievements have been added yet. Check back soon.' : `${n} achievement${n === 1 ? '' : 's'}. Open the book to flip through them one by one.`}
+            </p>
           </div>
           <div className="row">
             <button className="btn primary big" disabled={n === 0} onClick={() => setOpen({ index: null })}>

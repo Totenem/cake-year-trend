@@ -5,6 +5,10 @@ import { uid } from './color'
 const url = import.meta.env.VITE_SUPABASE_URL as string | undefined
 const key = import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined
 
+/** Base URL used in links people share. Set VITE_PUBLIC_URL so links made on localhost still point at the live site. */
+export const publicOrigin = (): string =>
+  ((import.meta.env.VITE_PUBLIC_URL as string | undefined)?.replace(/\/+$/, '') || location.origin)
+
 export const groupEnabled = !!(url && key)
 const sb: SupabaseClient | null = groupEnabled ? createClient(url!, key!, { auth: { persistSession: false } }) : null
 const BUCKET = 'topper-images'

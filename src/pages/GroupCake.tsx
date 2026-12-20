@@ -1,70 +1,49 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useRef, useState } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
 import { AppBar } from '../components/AppBar'
 import { CakeScene, SceneFrame } from '../components/CakeScene'
 import { TopperForm, draftFrom, type TopperDraft } from '../components/TopperForm'
 import { ShareSheet } from '../components/ShareSheet'
+import { ErrorPage, InlineError, StaleBanner } from '../components/StatusPage'
 import { IconLink, IconLock, IconPlus, IconShare, IconTrash, IconUsers } from '../components/Icons'
 import { SHAPES } from '../shapes/shapes'
-import {
-  addTopper, checkPin, deleteTopper, getCake, groupEnabled, moveTopper, subscribeCake, type GroupCake as Cake,
-} from '../lib/groupApi'
+import { addTopper, checkPin, deleteTopper, moveTopper, publicOrigin } from '../lib/groupApi'
 import { clearPin, loadPin, savePin } from '../lib/storage'
+import { AppError, toAppError } from '../lib/errors'
+import { useCake } from '../lib/useCake'
+import { useEffect } from 'react'
 
 const MAX = 40
 
 export default function GroupCake() {
-  const { slug = '' } = useParams()
+  const { slug: raw } = useParams()
   const [params] = useSearchParams()
-  const [cake, setCake] = useState<Cake | null>(null)
-  const [state, setState] = useState<'loading' | 'ready' | 'missing' | 'error'>('loading')
-  const [err, setErr] = useState('')
+  const dragging = useRef(false)
+  const { slug, state, reload, mutate, notify } = useCake(raw, dragging)
+
   const [adding, setAdding] = useState(false)
   const [busy, setBusy] = useState(false)
   const [share, setShare] = useState(false)
   const [note, setNote] = useState('')
+  const [err, setErr] = useState<AppError | null>(null)
   const [pin, setPin] = useState<string | null>(null)
   const [pinInput, setPinInput] = useState('')
   const [selected, setSelected] = useState<string | null>(null)
-  const sub = useRef<ReturnType<typeof subscribeCake> | null>(null)
-  const dragging = useRef(false)
-  const link = `${location.origin}/g/${slug}`
+  const link = `${publicOrigin()}/g/${slug ?? ''}`
+  const viewLink = `${publicOrigin()}/v/${slug ?? ''}`
 
-  const load = useCallback(async () => {
-    if (dragging.current) return
-    try {
-      const c = await getCake(slug)
-      if (!c) return setState('missing')
-      setCake(c)
-      setState('ready')
-    } catch (e) {
-      setErr((e as Error).message)
-      setState((s) => (s === 'ready' ? s : 'error'))
-    }
-  }, [slug])
-
+  // restore creator mode if this browser created the cake
   useEffect(() => {
-    if (!groupEnabled) return
-    load()
-    const s = subscribeCake(slug, load)
-    sub.current = s
-    const poll = setInterval(load, 20000)
+    if (!slug) return
     const stored = loadPin(slug)
     if (stored) checkPin(slug, stored).then((ok) => (ok ? setPin(stored) : clearPin(slug))).catch(() => {})
-    return () => {
-      clearInterval(poll)
-      s.close()
-    }
-  }, [slug, load])
+  }, [slug])
 
-  if (!groupEnabled) {
-    return <><AppBar /><main className="page"><p className="alert error">GRP-001: Group cakes aren’t configured on this site yet.</p></main></>
-  }
-  if (state === 'loading') {
+  if (state.status === 'loading') {
     return (
       <>
         <AppBar />
-        <main className="workspace" aria-busy="true">
+        <main className="workspace" aria-busy="true" aria-label="Loading cake">
           <aside className="ws-preview"><div className="skeleton" style={{ aspectRatio: '360 / 450' }} /></aside>
           <section className="ws-controls">
             <div className="skeleton" style={{ height: 52 }} />
@@ -74,65 +53,63 @@ export default function GroupCake() {
       </>
     )
   }
-  if (state === 'missing') {
-    return <><AppBar /><main className="page"><div className="empty"><h3>This cake doesn’t exist</h3><p className="muted">The link may be mistyped or the cake was removed.</p><Link className="btn primary" to="/">Go home</Link></div></main></>
-  }
-  if (state === 'error' || !cake) {
-    return <><AppBar /><main className="page"><p className="alert error" role="alert">{err}</p><button className="btn primary" onClick={load}>Retry</button></main></>
-  }
+  if (state.status === 'missing' || state.status === 'error') return <ErrorPage error={state.error} onRetry={reload} />
+
+  const { cake, stale } = state
 
   const submit = async (d: TopperDraft) => {
     setBusy(true)
-    setErr('')
+    setErr(null)
     try {
       // x=0,y=0 = auto-arranged
-      await addTopper(slug, { author: d.author, shape: d.shape, color: d.color, stick: d.stick, text: d.text, x: 0, y: 0 }, d.photo)
-      sub.current?.notify()
+      await addTopper(slug!, { author: d.author, shape: d.shape, color: d.color, stick: d.stick, text: d.text, x: 0, y: 0 }, d.photo)
+      notify()
+      await reload() // show the new topper in the list before closing the form
       setAdding(false)
-      await load()
     } catch (e) {
-      setErr((e as Error).message)
+      setErr(toAppError(e, 'GRP-030'))
     } finally {
       setBusy(false)
     }
   }
 
   const unlock = async () => {
+    setNote('')
     try {
-      if (await checkPin(slug, pinInput)) {
-        savePin(slug, pinInput)
+      if (await checkPin(slug!, pinInput)) {
+        savePin(slug!, pinInput)
         setPin(pinInput)
         setPinInput('')
-        setNote('')
-      } else setNote('That PIN doesn’t match.')
+      } else setErr(new AppError('GRP-051'))
     } catch (e) {
-      setNote((e as Error).message)
+      setErr(toAppError(e, 'GRP-040'))
     }
   }
 
   const remove = async (id: string) => {
     if (!pin || !confirm('Remove this topper?')) return
+    setErr(null)
     try {
-      await deleteTopper(slug, pin, id)
-      sub.current?.notify()
-      await load()
+      await deleteTopper(slug!, pin, id)
+      notify()
+      reload()
     } catch (e) {
-      setErr((e as Error).message)
+      setErr(toAppError(e, 'GRP-050'))
     }
   }
 
   const moveLocal = (id: string, x: number, y: number) => {
     dragging.current = true
-    setCake((c) => c && { ...c, toppers: c.toppers.map((t) => (t.id === id ? { ...t, x, y } : t)) })
+    mutate((c) => ({ ...c, toppers: c.toppers.map((t) => (t.id === id ? { ...t, x, y } : t)) }))
   }
   const moveEnd = async (id: string) => {
     const t = cake.toppers.find((v) => v.id === id)
     if (!pin || !t) return
     try {
-      await moveTopper(slug, pin, id, t.x, t.y)
-      sub.current?.notify()
+      await moveTopper(slug!, pin, id, t.x, t.y)
+      notify()
     } catch (e) {
-      setErr((e as Error).message)
+      setErr(toAppError(e, 'GRP-060'))
     } finally {
       dragging.current = false
     }
@@ -140,15 +117,15 @@ export default function GroupCake() {
   const rearrange = async () => {
     if (!pin) return
     try {
-      await Promise.all(cake.toppers.map((t) => moveTopper(slug, pin, t.id, 0, 0)))
-      sub.current?.notify()
-      await load()
+      await Promise.all(cake.toppers.map((t) => moveTopper(slug!, pin, t.id, 0, 0)))
+      notify()
+      reload()
     } catch (e) {
-      setErr((e as Error).message)
+      setErr(toAppError(e, 'GRP-060'))
     }
   }
   const copyLink = () =>
-    navigator.clipboard?.writeText(link).then(() => setNote('Invite link copied.'), () => setNote(link))
+    navigator.clipboard?.writeText(link).then(() => setNote('Invite link copied.'), () => setNote(`Copy this link: ${link}`))
 
   const full = cake.toppers.length >= MAX
   const anyManual = cake.toppers.some((t) => t.x !== 0 || t.y !== 0)
@@ -177,6 +154,7 @@ export default function GroupCake() {
         </aside>
 
         <section className="ws-controls">
+          {stale && <StaleBanner error={stale} onRetry={reload} />}
           {params.get('new') && (
             <div className="callout">
               <h3>Your cake is ready</h3>
@@ -189,7 +167,16 @@ export default function GroupCake() {
           )}
 
           {adding ? (
-            <TopperForm initial={draftFrom()} askName busy={busy} submitLabel="Add my topper" onSubmit={submit} onCancel={() => setAdding(false)} />
+            <TopperForm
+              initial={draftFrom()}
+              askName
+              busy={busy}
+              error={err}
+              onDismissError={() => setErr(null)}
+              submitLabel="Add my topper"
+              onSubmit={submit}
+              onCancel={() => { setAdding(false); setErr(null) }}
+            />
           ) : (
             <div className="row between">
               <button className="btn primary big" disabled={full} onClick={() => setAdding(true)}>
@@ -198,9 +185,9 @@ export default function GroupCake() {
               <button className="btn secondary" onClick={copyLink}><IconLink /> Invite</button>
             </div>
           )}
-          {full && <small className="muted">This cake is full ({MAX} toppers).</small>}
+          {full && <p className="alert error">{new AppError('GRP-033').userMessage}</p>}
           {note && <p className="alert ok" role="status">{note}</p>}
-          {err && <p className="alert error" role="alert">{err}</p>}
+          {err && !adding && <InlineError error={err} onDismiss={() => setErr(null)} />}
 
           <div className="row between">
             <h3 className="section-title"><IconUsers /> On this cake <span className="count">{cake.toppers.length}</span></h3>
@@ -237,10 +224,11 @@ export default function GroupCake() {
               </div>
             </details>
           )}
+          <p className="muted"><Link to={`/v/${slug}`}>Open the read-only book view</Link></p>
         </section>
       </main>
 
-      {share && <ShareSheet design={cake.design} toppers={cake.toppers} link={link} viewLink={`${location.origin}/v/${slug}`} onClose={() => setShare(false)} />}
+      {share && <ShareSheet design={cake.design} toppers={cake.toppers} link={link} viewLink={viewLink} onClose={() => setShare(false)} />}
     </>
   )
 }

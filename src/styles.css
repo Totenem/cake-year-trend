@@ -310,3 +310,18 @@ textarea.input { resize: vertical; min-height: 88px; }
 .book-nav .btn.secondary { background: rgba(255, 255, 255, 0.1); color: #fff; border-color: rgba(255, 255, 255, 0.25); }
 .book-nav .btn.secondary:hover:not(:disabled) { background: rgba(255, 255, 255, 0.2); }
 @media (max-width: 420px) { .book-nav .btn span { display: none; } }
+
+/* ---------- status pages (404, errors) and inline errors ---------- */
+.status { max-width: 1000px; margin: 0 auto; padding: clamp(24px, 6vw, 72px) 20px; display: grid; gap: 32px; align-items: center; grid-template-columns: 1fr; min-height: calc(100dvh - 64px); }
+@media (min-width: 820px) { .status { grid-template-columns: 1.1fr 0.9fr; } }
+.status-copy { display: grid; gap: 16px; justify-items: start; animation: rise 520ms var(--ease) both; }
+.status-copy h1 { font-size: clamp(2rem, 5vw, 3.2rem); }
+.status-code { display: inline-block; padding: 4px 12px; border-radius: 999px; background: var(--mist); color: var(--accent); font: 700 0.85rem var(--font-body); letter-spacing: 0.06em; }
+.status-note code { background: #efe8e5; padding: 2px 8px; border-radius: 8px; word-break: break-all; }
+.status-actions { margin-top: 4px; }
+.status-art { width: min(100%, 340px); justify-self: center; animation: rise 640ms var(--ease) 120ms both; }
+.status-q { transform-origin: 168px 52px; animation: wobble 3.2s ease-in-out infinite; }
+@keyframes wobble { 0%, 100% { transform: rotate(-6deg); } 50% { transform: rotate(6deg) translateY(-3px); } }
+.inline-error { display: flex; gap: 12px; align-items: flex-start; justify-content: space-between; flex-wrap: wrap; }
+.inline-error p { margin: 2px 0 6px; }
+.stale { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 8px 8px 16px; border-radius: 14px; background: #fff4d6; color: #6b4e00; }

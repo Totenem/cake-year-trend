@@ -8,7 +8,9 @@ import { IconCake, IconEdit, IconPlus, IconShare, IconTrash } from '../component
 import { SHAPES } from '../shapes/shapes'
 import { clearSolo, loadSolo, saveSolo } from '../lib/storage'
 import { uid } from '../lib/color'
-import { groupEnabled, publishSolo } from '../lib/groupApi'
+import { groupEnabled, publicOrigin, publishSolo } from '../lib/groupApi'
+import { AppError } from '../lib/errors'
+import { InlineError } from '../components/StatusPage'
 import type { Topper } from '../types'
 
 const MAX = 12
@@ -143,7 +145,7 @@ export default function Create() {
             </>
           )}
 
-          {saveWarn && <p className="alert error">STO-001: Couldn’t autosave (storage full?). Save your image now so you don’t lose it.</p>}
+          {saveWarn && <InlineError error={new AppError('STO-001')} />}
           <button
             className="btn text danger"
             onClick={() => {
@@ -165,7 +167,7 @@ export default function Create() {
           toppers={toppers}
           onPublish={
             groupEnabled
-              ? async (progress) => `${location.origin}/v/${await publishSolo(design, toppers, progress)}`
+              ? async (progress) => `${publicOrigin()}/v/${await publishSolo(design, toppers, progress)}`
               : undefined
           }
           onClose={() => setShare(false)}
