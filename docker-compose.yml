@@ -1,0 +1,13 @@
+# docker compose up --build   ->  http://localhost:8080
+# Compose reads VITE_SUPABASE_URL / VITE_SUPABASE_ANON_KEY from your local .env (never committed).
+services:
+  web:
+    build:
+      context: .
+      args:
+        VITE_SUPABASE_URL: ${VITE_SUPABASE_URL:?Set VITE_SUPABASE_URL in .env}
+        VITE_SUPABASE_ANON_KEY: ${VITE_SUPABASE_ANON_KEY:?Set VITE_SUPABASE_ANON_KEY in .env}
+    image: cake-year-trend:latest
+    ports:
+      - "8080:8080"
+    restart: unless-stopped
